@@ -1,3 +1,4 @@
+import random
 import uuid
 
 from aiogram import F, Router
@@ -29,6 +30,34 @@ from app.models import (
 from app.services import content_service, quiz_service
 
 router = Router(name="quiz")
+
+TYPE_EMOJI = {"mcq": "🔘", "true_false": "✅", "fill_blank": "✍️"}
+
+CORRECT_PHRASES = [
+    "✅ Correct! Awesome!",
+    "🎉 Yes! You got it!",
+    "⭐ Brilliant answer!",
+    "🌟 Super smart! That's right!",
+    "👏 Correct! You're on fire!",
+    "💪 Yes! Keep it up!",
+]
+
+OOPS_PHRASES = [
+    "😅 Not quite — but every mistake helps you learn!",
+    "🤔 Almost! Don't worry, you'll nail the next one!",
+    "💪 Good try! Mistakes are how brains grow!",
+    "🌱 That's okay! Practice makes perfect!",
+    "😊 Not this time, but you're getting stronger!",
+]
+
+
+def _progress_bar(done: int, total: int, width: int = 8) -> str:
+    filled = round(done / total * width) if total else 0
+    return "▰" * filled + "▱" * (width - filled)
+
+
+def _stars_line(score: int) -> str:
+    return "⭐" * min(score, 10) + (f" +{score - 10}" if score > 10 else "") or "—"
 
 
 async def _active_attempt(session: AsyncSession, learner: LearnerProfile) -> QuizAttempt | None:
@@ -67,7 +96,9 @@ async def cb_quiz_start_subject(callback: CallbackQuery, session: AsyncSession) 
         await callback.answer("Subject not found", show_alert=True)
         return
     await callback.message.edit_text(
-        f"Choose difficulty for *{subject.name_en}* quiz:",
+        f"⚡ *{esc(subject.name_en)} Quiz Challenge!* ⚡\n\n"
+        "5 questions · earn stars ⭐ · badges 🏅\n"
+        "Choose your difficulty:",
         reply_markup=difficulty_keyboard(subject.slug),
     )
     await callback.answer()
@@ -127,7 +158,15 @@ async def _send_question(message, state: FSMContext, session: AsyncSession, lear
         q_text = f"{esc(question.question_en)}\n{esc(question.question_am)}"
 
     total = len(questions)
-    header = f"Question {index + 1}/{total} — {esc(data.get('subject_name', ''))} 🧠\n\n{q_text}"
+    score_so_far = data.get("score", 0)
+    bar = _progress_bar(index, total)
+    emoji = TYPE_EMOJI.get(question.type.value, "❓")
+    header = (
+        f"{emoji} *{esc(data.get('subject_name', ''))} Quiz*\n"
+        f"{bar}  Question {index + 1}/{total}\n"
+        f"Stars so far: {_stars_line(score_so_far)}\n\n"
+        f"{q_text}"
+    )
 
     if question.type.value == "fill_blank":
         await message.answer(header + "\n\n_(Type your answer)_", reply_markup=fill_blank_hint_keyboard())
@@ -155,7 +194,9 @@ async def cb_quiz_answer(
     if learner.preferred_language == "am" and question.explanation_am:
         explanation = f"{esc(question.explanation_en)}\n{esc(question.explanation_am)}"
 
-    feedback = "✅ Correct! Great job!" if correct else "❌ Not quite — but don't worry, you'll get it next time!"
+    if correct:
+        data["score"] = data.get("score", 0) + 1
+    feedback = random.choice(CORRECT_PHRASES) if correct else random.choice(OOPS_PHRASES)
     if explanation:
         feedback += f"\n\n💡 {explanation}"
     await callback.message.answer(feedback)
@@ -188,7 +229,9 @@ async def quiz_fill_answer(
     )
     await session.commit()
 
-    feedback = "✅ Correct! 🎉" if correct else "❌ Not quite! Check the spelling."
+    if correct:
+        data["score"] = data.get("score", 0) + 1
+    feedback = random.choice(CORRECT_PHRASES) if correct else "😅 Almost! Check the spelling — you'll get it!"
     await message.answer(feedback)
 
     data["index"] += 1
@@ -203,21 +246,27 @@ async def _finish_quiz(message, state: FSMContext, session: AsyncSession, learne
     await session.commit()
     await state.clear()
 
+    pct = result["score"] / result["total"] * 100 if result["total"] else 0
+    if pct >= 90:
+        header, cheer = "� QUIZ CHAMPION! 🏆", "INCREDIBLE! You're unstoppable! 🌟🌟🌟"
+    elif pct >= 70:
+        header, cheer = "🎉 Great quiz! 🎉", "Awesome work — you're a star learner! ⭐"
+    elif pct >= 50:
+        header, cheer = "👍 Good effort! 👍", "Keep practicing — you're improving every time! 💪"
+    else:
+        header, cheer = "🌱 Keep going! 🌱", "Every mistake makes your brain stronger! You've got this!"
+
     lines = [
-        "🏁 Quiz finished!",
-        f"Score: {result['score']}/{result['total']}",
-        f"⭐ You earned {result['stars_earned']} stars! Total: {result['total_stars']} ⭐",
+        header,
+        "",
+        f"Score: {result['score']}/{result['total']}  ({round(pct)}%)",
+        f"⭐ Earned {result['stars_earned']} stars! Total: {result['total_stars']} ⭐",
+        "",
+        cheer,
     ]
     if result["achievements"]:
-        lines.append("\n🏆 New achievements:")
+        lines.append("\n� New badges:")
         for ach in result["achievements"]:
             lines.append(f"{ach.icon} {esc(ach.name_en)} — {esc(ach.description_en)}")
-    pct = result["score"] / result["total"] * 100 if result["total"] else 0
-    if pct >= 80:
-        lines.append("Amazing! You're a super learner! 🌟")
-    elif pct >= 50:
-        lines.append("Good job! Keep practicing! 💪")
-    else:
-        lines.append("Don't give up! Every mistake helps you learn! 🌱")
 
     await message.answer("\n".join(lines), reply_markup=main_menu())

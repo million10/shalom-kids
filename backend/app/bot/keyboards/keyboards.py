@@ -91,10 +91,16 @@ def lesson_actions(lesson_id) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
+DIFF_EMOJI = {"easy": "🌱", "medium": "🌿", "hard": "🌳"}
+
+
 def difficulty_keyboard(subject_slug: str) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     for diff in Difficulty:
-        kb.button(text=f"{diff.value.title()}", callback_data=f"quiz:diff:{subject_slug}:{diff.value}")
+        kb.button(
+            text=f"{DIFF_EMOJI.get(diff.value, '❓')} {diff.value.title()}",
+            callback_data=f"quiz:diff:{subject_slug}:{diff.value}",
+        )
     kb.button(text="🎲 Any difficulty", callback_data=f"quiz:diff:{subject_slug}:any")
     kb.button(text="⬅️ Back", callback_data=f"subject:{subject_slug}")
     kb.adjust(3)
