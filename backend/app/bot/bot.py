@@ -3,7 +3,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 
-from app.bot.handlers import lessons, misc, parent, progress, quiz, start, stories
+from app.bot.handlers import games, lessons, misc, parent, progress, quiz, start, stories
 from app.core.config import get_settings
 
 
@@ -16,6 +16,7 @@ def create_dispatcher() -> Dispatcher:
     dp.include_router(quiz.router)
     dp.include_router(progress.router)
     dp.include_router(parent.router)
+    dp.include_router(games.router)
     dp.include_router(misc.router)
     return dp
 

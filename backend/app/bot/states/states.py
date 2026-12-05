@@ -17,3 +17,8 @@ class LessonFlow(StatesGroup):
 class SettingsFlow(StatesGroup):
     choose_language = State()
     choose_age_group = State()
+
+
+class GamesFlow(StatesGroup):
+    math_sprint = State()
+    word_scramble = State()
